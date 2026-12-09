@@ -1,0 +1,50 @@
+name: Windows EXE derle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["masaustu/**", ".github/workflows/windows.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Bağımlılıkları kur
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r masaustu/requirements.txt pyinstaller
+
+      - name: Kaynak kodu denetle
+        working-directory: masaustu
+        run: python -m py_compile komisyon_takip.py hatirlatma.py bulut_senkron.py
+
+      - name: EXE derle
+        working-directory: masaustu
+        run: >
+          python -m PyInstaller --onefile --noconsole --name TaliKomisyonTakip
+          --hidden-import winotify --hidden-import hatirlatma --hidden-import bulut_senkron
+          komisyon_takip.py
+
+      - name: Yapıt olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: TaliKomisyonTakip-exe
+          path: masaustu/dist/TaliKomisyonTakip.exe
+
+      - name: Release olarak yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-son
+          name: Tali Komisyon Takip (PC)
+          files: masaustu/dist/TaliKomisyonTakip.exe
+          overwrite_files: true

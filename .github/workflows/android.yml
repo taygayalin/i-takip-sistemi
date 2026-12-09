@@ -1,0 +1,70 @@
+name: Android APK derle
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Web dosyalarını hazırla
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+        run: node scripts/hazirla.mjs android-app/www
+
+      - name: Capacitor kur ve Android projesini oluştur
+        working-directory: android-app
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          npx cap sync android
+
+      - name: İkonları yerleştir
+        run: node scripts/ikon-yerlestir.mjs android-app/android
+
+      - name: Sabit imza anahtarını yerleştir
+        run: |
+          mkdir -p ~/.android
+          cp android-app/debug.keystore ~/.android/debug.keystore
+
+      - name: APK derle
+        working-directory: android-app/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: APK dosyasını adlandır
+        run: |
+          cp android-app/android/app/build/outputs/apk/debug/app-debug.apk TaliKomisyon.apk
+          ls -l TaliKomisyon.apk
+
+      - name: Yapıt olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: TaliKomisyon-apk
+          path: TaliKomisyon.apk
+
+      - name: Release olarak yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'apk-son' }}
+          name: Tali Komisyon APK
+          files: TaliKomisyon.apk
+          overwrite_files: true
+          make_latest: true

@@ -1,0 +1,94 @@
+TALİ KOMİSYON TAKİP - KULLANIM KILAVUZU
+=========================================
+
+NE YAPAR?
+---------
+Sofis'ten aldığınız "Poliçe Raporu" Excel dosyalarını yükler, dönem dönem (ay ay) kaydeder
+ve komisyonu otomatik hesaplar:
+
+    Acente Komisyon Tutarı = Net Prim x (Ac.Kom Oranı / 100)
+    Tali Komisyon Tutarı   = Net Prim x (Tali Kom Oranı / 100)
+
+Ayrıca: poliçe bitimine 15 gün kala uyarır ve verileri telefonunuzla senkronlar.
+
+DOSYALAR
+--------
+Hepsini AYNI klasörde tutun:
+    komisyon_takip.py   ana program
+    hatirlatma.py       bitiş tarihi / uyarı mantığı
+    bulut_senkron.py    telefon senkronu (Firebase)
+    requirements.txt    gerekli kütüphaneler
+    KURULUM_FIREBASE.txt  telefon senkronu kurulum adımları
+    telefon_pwa\        telefon uygulaması dosyaları
+
+
+DÖNEMLER
+--------
+Dönem (ay), dosyanın üstündeki "Tanzim Tarihi" aralığından DEĞİL, her poliçe satırının kendi
+"BaşlamaTar" sütunundan belirlenir. Tek dosyada farklı aylar varsa program otomatik ayırır.
+Başlama tarihi okunamayan satırlar "Tarihsiz / Belirsiz Poliçeler" dönemine toplanır.
+
+Aynı satır (Poliçe No + Başlama Tarihi + Net Prim) tekrar yüklenirse güncellenir; yanlışlıkla
+iki kez yüklemek veri çoğaltmaz. Net primi değişmiş yeni bir işlem (zeyilname) ayrı satır olur.
+
+Sol listede Ctrl/Shift ile birden fazla dönem seçebilirsiniz; "Excel'e Aktar (Seçili)" ve
+"Seçili Dönemleri Sil" seçilen tüm dönemler için çalışır. "Aylık Özet" ve "Yıllık Özet"
+sekmeleri toplamları ay/yıl bazında gösterir; satıra çift tıklayınca o dönem açılır.
+
+
+POLİÇE BİTİŞ HATIRLATMASI
+-------------------------
+Sofis raporunda bitiş tarihi sütunu olmadığı için  Bitiş = Başlama Tarihi + 1 yıl  alınır.
+Bitimine 15 gün (ayarlanabilir, 1-90) veya daha az kalan poliçeler için:
+  - Program açılınca uyarı penceresi çıkar ve "⏰ Yaklaşan Bitişler" sekmesi açılır,
+  - Windows bildirimi (toast) gösterilir (winotify kuruluysa),
+  - Program gün boyu açık kalırsa, gün değişince bir kez daha hatırlatır.
+Sekmedeki renkler: kırmızı = 3 gün ve altı (ACİL), turuncu = 7 gün ve altı, sarı = diğerleri.
+
+Gereksiz uyarıyı azaltmak için:
+  - Net primi eksi/sıfır olan satırlar (iptal/iade) uyarıya girmez,
+  - Aynı poliçenin zeyilname satırları tek poliçe sayılır,
+  - YENİLENMİŞ poliçeler gizlenir: aynı plaka + poliçe türü (plakası yoksa aynı ünvan +
+    tür + şirket) için bitişe yakın yeni bir poliçe varsa eski poliçe "Yenilendi" sayılır.
+    "Yenilenenleri gizle" kutusunu kaldırarak bunları da görebilirsiniz.
+Not: Süresi farklı olan (1 yıldan kısa/uzun) poliçelerde tarih yanlış çıkabilir.
+
+
+TELEFON SENKRONU
+----------------
+KURULUM_FIREBASE.txt dosyasındaki adımları bir kez uygulayın. Sonra "⚙ Bulut Ayarları"ndan
+bağlanın. Her Excel yüklemesi/silmesinden, program açılışından ve gün değişiminden sonra
+özet veriler otomatik buluta gönderilir ("☁ Telefona Gönder" ile elle de gönderilebilir).
+Telefonda: Bitişler, Aylık ve Yıllık sekmeleri (yalnızca görüntüleme).
+Internet yoksa masaüstü uygulama yine çalışır; senkron bir sonraki fırsatta yapılır.
+
+
+1) BİLGİSAYARDA ÇALIŞTIRMA (Python)
+------------------------------------
+1. Python 3.9+ kurun (kurulumda "Add python.exe to PATH" işaretli olsun).
+2. cmd'de dosyaların olduğu klasöre gidin:   cd C:\TaliKomisyon
+3. Kütüphaneleri kurun:                         pip install -r requirements.txt
+4. Çalıştırın:                                  python komisyon_takip.py
+
+
+2) .EXE YAPMA
+-------------
+    pip install pyinstaller
+    pyinstaller --onefile --noconsole --name TaliKomisyonTakip komisyon_takip.py
+
+dist\TaliKomisyonTakip.exe oluşur (hatirlatma.py ve bulut_senkron.py otomatik dahil edilir).
+Veritabanı (komisyon.db) ve ayarlar (ayarlar.json) exe'nin bulunduğu klasörde oluşur; exe'yi
+hep aynı klasörde tutun, taşırsanız bu iki dosyayı da taşıyın.
+Windows bildirimi çalışmazsa:  pyinstaller --onefile --noconsole --hidden-import winotify ...
+
+
+YEDEKLEME
+---------
+Tüm kayıtlar komisyon.db dosyasındadır; arada bir kopyalayın. (Telefon senkronu yalnızca
+özet verileri taşır, tam yedek yerine geçmez.)
+
+SORUN GİDERME
+-------------
+- "Poliçe No ve Net Prim başlıkları bulunamadı": Excel beklenen Sofis formatında değil.
+- "ModuleNotFoundError: hatirlatma / bulut_senkron": .py dosyaları aynı klasörde olmalı.
+- Telefon senkron hataları ve çözümleri: KURULUM_FIREBASE.txt'nin sonundaki liste.

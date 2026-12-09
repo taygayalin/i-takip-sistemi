@@ -1,0 +1,105 @@
+TELEFON SENKRONU KURULUMU (Firebase + telefon uygulaması)
+==========================================================
+
+Genel fikir
+-----------
+Masaüstü uygulama; aylık/yıllık komisyon toplamlarını ve yaklaşan poliçe bitişlerini
+ücretsiz bir Firebase veritabanına (Firestore) gönderir. Telefondaki uygulama (telefon_pwa
+klasörü) aynı veriyi gerçek zamanlı gösterir. Poliçe satırlarının tamamı buluta gitmez,
+yalnızca özetler gider. Aşağıdaki adımları BİR KEZ yapmanız yeterli (yaklaşık 15-20 dk).
+
+Gerekenler: bir Google hesabı, bilgisayar ve Android telefon.
+
+
+ADIM 1 - Firebase projesi
+-------------------------
+1. https://console.firebase.google.com adresine Google hesabınızla girin.
+2. "Add project / Proje ekle" -> bir ad verin (örn. tali-komisyon) -> Google Analytics'i
+   kapatabilirsiniz -> "Create project".
+3. Proje açıldıktan sonra sol üstteki dişli simgesi -> "Project settings / Proje ayarları".
+   "General / Genel" sekmesinde şunları not edin:
+      - Project ID (Proje Kimliği)
+      - Web API Key
+
+ADIM 2 - Giriş (Authentication)
+-------------------------------
+1. Sol menü: Build -> Authentication -> "Get started".
+2. "Sign-in method" sekmesi -> "Email/Password" -> etkinleştirin (Enable) -> Save.
+3. "Users" sekmesi -> "Add user" -> kendi e-posta adresiniz + güçlü bir şifre.
+   Bu hesap hem bilgisayar hem telefon için kullanılacak.
+   (Varsa: Authentication > Settings > User actions bölümünden yeni kullanıcı kaydını
+   kapatmanız ek güvenlik sağlar.)
+
+ADIM 3 - Veritabanı (Firestore)
+-------------------------------
+1. Sol menü: Build -> Firestore Database -> "Create database".
+2. Konum olarak Avrupa'dan birini seçin (örn. eur3 veya europe-west) -> "Production mode"
+   -> Create.
+3. "Rules / Kurallar" sekmesine gelin. Mevcut metni silip telefon_pwa\firestore.rules
+   dosyasının içeriğini yapıştırın. İçindeki  BURAYA_E_POSTA  yazısını Adım 2'de
+   oluşturduğunuz e-posta ile değiştirin -> "Publish".
+   BU ADIM ÖNEMLİ: veriyi yalnızca sizin hesabınız okuyabilir/yazabilir.
+
+ADIM 4 - Masaüstü uygulamayı bağlama
+------------------------------------
+1. Uygulamayı açın -> sağ üstte "⚙ Bulut Ayarları".
+2. Web API Key, Project ID, e-posta ve şifreyi girin -> "Bağlan ve Kaydet".
+3. Başarılı olursa ilk veriler buluta gider. Bundan sonra her Excel yüklemesinde/silmesinde,
+   uygulama açılışında ve günlük kontrolde otomatik gönderilir. "☁ Telefona Gönder" ile
+   elle de gönderebilirsiniz.
+   (Şifre kaydedilmez; yalnızca oturum anahtarı ayarlar.json dosyasında tutulur.)
+
+ADIM 5 - Telefon uygulamasını yayınlama
+---------------------------------------
+1. Firebase konsolunda Project settings -> General -> "Your apps" -> "</>" (Web) ->
+   uygulama adı verin -> kaydedin. Ekranda çıkan "firebaseConfig" içindeki değerleri
+   telefon_pwa\firebase-config.js dosyasına yazın (apiKey, authDomain, projectId, appId).
+2. telefon_pwa klasörünü internete yükleyin (HTTPS gerekli). İki kolay yol:
+   A) Netlify Drop (en kolay): https://app.netlify.com/drop sayfasına telefon_pwa klasörünü
+      sürükleyip bırakın. Size https://....netlify.app gibi bir adres verir.
+   B) Firebase Hosting: Node.js kurulu olmalı. cmd'de:
+         npm install -g firebase-tools
+         firebase login
+         cd telefon_pwa
+         firebase deploy --only hosting --project PROJE_KIMLIGINIZ
+      Adres: https://PROJE_KIMLIGINIZ.web.app
+   Not: Sayfanın kendisi herkese açık olur ama içinde veri yoktur; veriyi görmek için giriş
+   ve Adım 3'teki kural gerekir.
+3. Telefonda Chrome ile adresi açın -> sağ üst menü -> "Ana ekrana ekle / Uygulamayı yükle".
+   Artık bir uygulama simgesi gibi açılır. E-posta/şifre ile bir kez giriş yapın; oturum
+   hatırlanır. Son görülen veri internet yokken de gösterilir.
+   Bildirim izni verirseniz, uygulama açıkken/arka plandayken bitiş uyarısı gösterilir.
+
+ADIM 6 (isteğe bağlı) - APK dosyası almak
+-----------------------------------------
+Bu ortamda Android derleme araçlarına erişim olmadığı için APK'yı ben üretemedim; telefon
+uygulaması bir "PWA" olarak hazır. İsterseniz yayınladığınız adresten ücretsiz bir APK
+üretebilirsiniz:
+1. https://www.pwabuilder.com adresine gidin, PWA adresinizi yazıp "Start" deyin.
+2. "Package for stores" -> Android seçeneğini seçin, paketi oluşturun ve indirin.
+3. İnen zip içindeki .apk dosyasını telefona aktarıp yükleyin ("bilinmeyen kaynaklardan
+   yüklemeye izin ver" gerekebilir). Zip içindeki imza (keystore) dosyasını saklayın.
+(Menü adları zamanla değişebilir. Ana ekrana ekleme yöntemi zaten uygulama gibi çalışır;
+APK şart değilse onu kullanmanız yeterlidir.)
+
+
+Sık karşılaşılan hatalar
+------------------------
+- "E-posta veya şifre yanlış"        -> Adım 2'deki kullanıcıyı ve şifreyi kontrol edin.
+- "API anahtarı geçersiz"            -> Web API Key'i konsoldan tekrar kopyalayın.
+- "Firestore yazma izni reddedildi"  -> Kurallardaki e-posta, giriş e-postanızla birebir
+                                        aynı olmalı; kuralı "Publish" ettiniz mi?
+- "Firestore veritabanı bulunamadı"  -> Adım 3'ü yapın ve Proje Kimliği'ni kontrol edin.
+- Telefonda "Henüz veri yok"         -> Masaüstünde "☁ Telefona Gönder"e basın.
+- Telefonda "izni yok"               -> firestore.rules içindeki e-posta yanlış olabilir.
+
+Ücret ve sınırlar
+-----------------
+Firebase'in ücretsiz (Spark) planı bu kullanım için fazlasıyla yeterlidir: her gönderim 1
+yazma, telefondaki her açılış 1 okuma işlemidir.
+
+Güvenlik notları
+----------------
+- Web API Key gizli bir değer değildir; asıl koruma Adım 3'teki kuraldır. Kuralı değiştirmeyin.
+- ayarlar.json dosyasını (oturum anahtarı içerir) başkalarıyla paylaşmayın.
+- Bu hesap için başka yerde kullanmadığınız güçlü bir şifre seçin.

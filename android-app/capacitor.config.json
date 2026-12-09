@@ -1,0 +1,6 @@
+{
+  "appId": "com.talikomisyon.takip",
+  "appName": "Tali Komisyon",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}

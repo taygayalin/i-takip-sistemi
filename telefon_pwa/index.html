@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#2457d6">
+<title>Tali Komisyon Takip</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{
+  --bg:#f4f6fb; --card:#fff; --ink:#14213d; --muted:#667085; --line:#e4e8f0; --track:#e9edf6;
+  --accent:#2457d6; --accent-ink:#fff;
+  --danger:#c62839; --danger-bg:#fdecee; --warn:#a85200; --warn-bg:#fff1dc; --info:#355c9a; --info-bg:#e8effc;
+  --ok:#0f7a4d; --ok-bg:#e6f6ee;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0e1424; --card:#172036; --ink:#e8edf8; --muted:#97a3bd; --line:#26324d; --track:#222d48;
+    --accent:#6f95ff; --accent-ink:#0e1424;
+    --danger:#ff8a96; --danger-bg:#3a1c26; --warn:#ffb24d; --warn-bg:#3a2c14; --info:#9db8f2; --info-bg:#1c2a4a;
+    --ok:#4fd1a0; --ok-bg:#12332a;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+header.top{position:sticky;top:0;z-index:5;background:var(--accent);color:var(--accent-ink);padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+header.top .row{max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px}
+header.top h1{font-size:18px;margin:0;font-weight:700;flex:1}
+header.top .sub{font-size:12px;opacity:.85;margin-top:2px}
+.iconbtn{background:rgba(255,255,255,.18);border:0;border-radius:10px;padding:8px 12px;color:inherit;cursor:pointer;font-size:13px}
+main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.banner{margin-top:12px;border-radius:12px;padding:10px 12px;font-size:13px;background:var(--warn-bg);color:var(--warn)}
+.banner.err{background:var(--danger-bg);color:var(--danger)}
+.banner.info{background:var(--info-bg);color:var(--info)}
+/* giris */
+.login{margin-top:40px}
+.login h2{margin:0 0 4px;font-size:22px}
+.login label{display:block;font-size:13px;color:var(--muted);margin:14px 0 4px}
+.login input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
+.btn{display:block;width:100%;margin-top:18px;padding:13px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:16px;cursor:pointer}
+.btn:disabled{opacity:.6}
+.btn.ghost{background:var(--info-bg);color:var(--info);font-weight:600;font-size:14px;margin-top:10px;padding:10px}
+/* bitisler */
+.chips{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap;align-items:center}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 11px;font-size:14px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.toggle{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;color:var(--muted)}
+.toggle input{width:18px;height:18px;accent-color:var(--accent)}
+.item{display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:center}
+.days{border-radius:12px;text-align:center;padding:8px 2px;line-height:1.1;min-width:0}
+.days.today b{font-size:13px;letter-spacing:.02em;padding:7px 0}
+.days b{display:block;font-size:24px}
+.days span{font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.d-kritik{background:var(--danger-bg);color:var(--danger)}
+.d-uyari{background:var(--warn-bg);color:var(--warn)}
+.d-normal{background:var(--info-bg);color:var(--info)}
+.d-yenilendi{background:var(--ok-bg);color:var(--ok)}
+.item h3{margin:0;font-size:16px;overflow-wrap:anywhere}
+.item p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.empty{text-align:center;padding:36px 16px;color:var(--muted)}
+.empty b{display:block;font-size:17px;color:var(--ink);margin-bottom:6px}
+/* aylik / yillik */
+.hero{background:var(--accent);color:var(--accent-ink);border:0}
+.hero .lbl{font-size:13px;opacity:.85}
+.hero .big{font-size:30px;font-weight:800;margin-top:2px}
+.hero .meta{font-size:13px;opacity:.85;margin-top:2px}
+.pcard{padding:0;overflow:hidden}
+.phead{width:100%;background:none;border:0;text-align:left;padding:14px 16px;cursor:pointer;display:block}
+.phead .r1{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.phead .nm{font-weight:700}
+.chev{color:var(--muted);font-weight:400;margin-left:6px;font-size:13px}
+.phead .val{font-weight:800;font-size:18px;white-space:nowrap}
+.val.neg{color:var(--danger)}
+.phead .r2{font-size:13px;color:var(--muted);margin-top:2px}
+.bar{height:6px;background:var(--track);border-radius:3px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.bar i.neg{background:var(--danger)}
+.detail{padding:2px 16px 14px;border-top:1px solid var(--line)}
+.detail h4{margin:12px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.detail .tr{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:4px 0}
+.detail .tr span:first-child{color:var(--muted)}
+/* alt gezinme */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav.tabs .row{max-width:560px;margin:0 auto;display:flex}
+nav.tabs button{flex:1;background:none;border:0;padding:10px 4px 9px;color:var(--muted);font-size:12px;cursor:pointer;position:relative}
+nav.tabs button .ic{display:block;font-size:20px;line-height:1.2}
+nav.tabs button[aria-selected=true]{color:var(--accent);font-weight:700}
+.badge{position:absolute;top:4px;left:calc(50% + 8px);background:var(--danger);color:#fff;border-radius:999px;font-size:11px;min-width:18px;padding:1px 5px;font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top" id="topbar" hidden>
+  <div class="row">
+    <div style="flex:1">
+      <h1>Tali Komisyon</h1>
+      <div class="sub" id="sync">Veri bekleniyor…</div>
+    </div>
+    <button class="iconbtn" id="logout" type="button" aria-label="Çıkış yap">Çıkış</button>
+  </div>
+</header>
+
+<main class="wrap" id="main"></main>
+
+<nav class="tabs" id="tabs" role="tablist" hidden>
+  <div class="row">
+    <button role="tab" data-tab="bitis" aria-selected="true"><span class="ic">⏰</span>Bitişler<span class="badge" id="badge" hidden></span></button>
+    <button role="tab" data-tab="aylik" aria-selected="false"><span class="ic">📅</span>Aylık</button>
+    <button role="tab" data-tab="yillik" aria-selected="false"><span class="ic">📊</span>Yıllık</button>
+  </div>
+</nav>
+
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const nf = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const tl = (n) => nf.format(n || 0) + " ₺";
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) { if (kid == null || kid === false) continue; e.append(kid.nodeType ? kid : document.createTextNode(kid)); }
+  return e;
+}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+};
+
+const state = { user: null, data: null, hata: null, tab: "bitis", esik: store.get("esik", null),
+                yenilenenGoster: store.get("yenilenenGoster", false), acik: new Set(), yukleniyor: true };
+let auth = null, db = null, unsub = null;
+
+function gunFarki(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const t = new Date(); const bugun = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  return Math.round((new Date(y, m - 1, d) - bugun) / 86400000);
+}
+function etkinEsik() {
+  const d = state.data && state.data.esik_gun ? Math.min(state.data.esik_gun, 45) : 15;
+  return state.esik || d;
+}
+function yaklasanListe() {
+  if (!state.data) return [];
+  const esik = etkinEsik();
+  return (state.data.yaklasan || [])
+    .map((p) => ({ ...p, kalan: gunFarki(p.bitis_iso) }))
+    .filter((p) => p.kalan >= 0 && p.kalan <= esik)
+    .sort((a, b) => a.kalan - b.kalan || a.unvan.localeCompare(b.unvan, "tr"));
+}
+const bekleyenler = () => yaklasanListe().filter((p) => !p.yenilendi);
+
+/* ---------------- Gorunumler ---------------- */
+
+function viewLogin(hata) {
+  const email = el("input", { type: "email", autocomplete: "username", required: true, inputmode: "email" });
+  const sifre = el("input", { type: "password", autocomplete: "current-password", required: true });
+  const btn = el("button", { class: "btn", type: "submit", text: "Giriş yap" });
+  const msg = el("div", { class: "banner err", hidden: !hata, role: "alert", text: hata || "" });
+  const form = el("form", { class: "card login", onsubmit: async (e) => {
+    e.preventDefault(); btn.disabled = true; msg.hidden = true;
+    try { await auth.signInWithEmailAndPassword(email.value.trim(), sifre.value); }
+    catch (err) { msg.textContent = girisHatasi(err); msg.hidden = false; btn.disabled = false; }
+  } },
+    el("h2", { text: "Giriş" }),
+    el("div", { class: "muted small", text: "Masaüstü uygulamada kullandığınız Firebase hesabıyla giriş yapın." }),
+    el("label", { text: "E-posta" }), email, el("label", { text: "Şifre" }), sifre, btn, msg);
+  return form;
+}
+function girisHatasi(err) {
+  const c = (err && err.code) || "";
+  if (/invalid-credential|invalid-login|wrong-password|user-not-found|invalid-email/.test(c)) return "E-posta veya şifre hatalı.";
+  if (c === "auth/too-many-requests") return "Çok fazla deneme yapıldı, biraz bekleyip tekrar deneyin.";
+  if (c === "auth/network-request-failed") return "İnternet bağlantısı yok.";
+  if (c === "auth/operation-not-allowed") return "Firebase'de E-posta/Şifre girişi etkin değil.";
+  return "Giriş yapılamadı: " + (err && err.message ? err.message : c);
+}
+
+function viewBitis() {
+  const esik = etkinEsik();
+  const secenekler = [...new Set([7, 15, 30, 45, ...(state.data && state.data.esik_gun <= 45 ? [state.data.esik_gun] : [])])].sort((a, b) => a - b);
+  const tum = yaklasanListe();
+  const liste = tum.filter((p) => state.yenilenenGoster || !p.yenilendi);
+  const bekleyen = tum.filter((p) => !p.yenilendi).length;
+  const out = [];
+
+  if (bildirimDurumu() === "default") {
+    out.push(el("button", { class: "btn ghost", type: "button", text: "🔔 Bitiş bildirimlerine izin ver", onclick: async () => {
+      await Notification.requestPermission(); render(); bildirimKontrol(); } }));
+  }
+  out.push(el("div", { class: "chips", role: "group", "aria-label": "Gün eşiği" },
+    el("span", { class: "muted small", text: "Bitimine:" }),
+    secenekler.map((g) => el("button", { class: "chip", type: "button", "aria-pressed": String(g === esik), text: g + " gün", onclick: () => {
+      state.esik = g; store.set("esik", g); render(); } }))));
+  const cb = el("input", { type: "checkbox", checked: state.yenilenenGoster, onchange: (e) => {
+    state.yenilenenGoster = e.target.checked; store.set("yenilenenGoster", state.yenilenenGoster); render(); } });
+  out.push(el("label", { class: "toggle" }, cb, "Yenilenmiş poliçeleri de göster"));
+  out.push(el("div", { class: "muted small", style: "margin-top:12px", text:
+    bekleyen ? `${bekleyen} poliçenin bitimine ${esik} gün veya daha az kaldı.` : `Önümüzdeki ${esik} gün içinde biten (yenilenmemiş) poliçe yok.` }));
+
+  if (!liste.length) {
+    out.push(el("div", { class: "card empty" }, el("b", { text: "Her şey yolunda ✓" }), `${esik} gün içinde bitecek poliçe görünmüyor.`));
+  }
+  for (const p of liste) {
+    const sinif = p.yenilendi ? "d-yenilendi" : p.kalan <= 3 ? "d-kritik" : p.kalan <= 7 ? "d-uyari" : "d-normal";
+    const ek = [p.tur, p.sirket, p.plaka].filter(Boolean).join(" · ");
+    out.push(el("div", { class: "card item" },
+      el("div", { class: "days " + sinif + (p.kalan === 0 ? " today" : "") }, el("b", { text: p.kalan === 0 ? "BUGÜN" : String(p.kalan) }), p.kalan === 0 ? null : el("span", { text: "gün" })),
+      el("div", {}, el("h3", { text: p.unvan }), el("p", { text: ek }),
+        el("p", { text: `Bitiş ${p.bitis} · Prim ${tl(p.net_prim)}${p.yenilendi ? " · Yenilendi ✓" : ""}` }))));
+  }
+  return out;
+}
+
+function ilerleme(deger, maks) {
+  const yuzde = maks ? Math.min(100, Math.abs(deger) / maks * 100) : 0;
+  return el("div", { class: "bar" }, el("i", { class: deger < 0 ? "neg" : "", style: `width:${yuzde}%` }));
+}
+function degerEl(v, cls = "val") { return el("span", { class: cls + (v < 0 ? " neg" : ""), text: tl(v) }); }
+
+function viewAylik() {
+  const d = state.data, t = d.toplam || {};
+  const aylar = [...(d.aylik || [])].sort((a, b) => (a.kod === "9999-99") - (b.kod === "9999-99") || b.kod.localeCompare(a.kod));
+  const maks = Math.max(0, ...aylar.map((a) => Math.abs(a.tali)));
+  const out = [el("div", { class: "card hero" },
+    el("div", { class: "lbl", text: "Toplam tali komisyon (tüm dönemler)" }), el("div", { class: "big", text: tl(t.tali) }),
+    el("div", { class: "meta", text: `${t.adet || 0} poliçe · Net prim ${tl(t.net_prim)}` }))];
+  if (!aylar.length) out.push(el("div", { class: "card empty" }, el("b", { text: "Henüz dönem yok" }), "Masaüstünde bir Excel yükleyin."));
+  for (const a of aylar) {
+    const acik = state.acik.has(a.kod);
+    const kirilim = (baslik, liste) => liste && liste.length ? [el("h4", { text: baslik }),
+      ...liste.map((x) => el("div", { class: "tr" }, el("span", { text: `${x.ad} (${x.adet})` }), degerEl(x.tali, "v")))] : [];
+    out.push(el("div", { class: "card pcard" },
+      el("button", { class: "phead", type: "button", "aria-expanded": String(acik), onclick: () => {
+        acik ? state.acik.delete(a.kod) : state.acik.add(a.kod); render(); } },
+        el("div", { class: "r1" }, el("span", { class: "nm" }, a.ad, el("span", { class: "chev", text: acik ? "▴" : "▾" })), degerEl(a.tali)),
+        el("div", { class: "r2", text: `${a.adet} poliçe · Net prim ${tl(a.net_prim)} · Ac. komisyon ${tl(a.ac)}` }),
+        ilerleme(a.tali, maks)),
+      acik ? el("div", { class: "detail" }, kirilim("Şirkete göre tali komisyon", a.sirketler), kirilim("Poliçe türüne göre", a.turler)) : null));
+  }
+  return out;
+}
+
+function viewYillik() {
+  const yillar = [...(state.data.yillik || [])].sort((a, b) => (a.yil === "9999") - (b.yil === "9999") || b.yil.localeCompare(a.yil));
+  const maks = Math.max(0, ...yillar.map((y) => Math.abs(y.tali)));
+  if (!yillar.length) return [el("div", { class: "card empty" }, el("b", { text: "Henüz veri yok" }), "Masaüstünde bir Excel yükleyin.")];
+  return yillar.map((y) => el("div", { class: "card pcard" },
+    el("div", { class: "phead", style: "cursor:default" },
+      el("div", { class: "r1" }, el("span", { class: "nm", text: y.yil === "9999" ? "⚠ Tarihsiz" : y.yil }), degerEl(y.tali)),
+      el("div", { class: "r2", text: `${y.adet} poliçe · Net prim ${tl(y.net_prim)} · Ac. komisyon ${tl(y.ac)}` }),
+      ilerleme(y.tali, maks))));
+}
+
+/* ---------------- Cizim ---------------- */
+
+function yapilandirmaTamam() {
+  const c = window.FIREBASE_CONFIG;
+  return c && c.apiKey && c.projectId && !String(c.apiKey).startsWith("BURAYA") && !String(c.projectId).startsWith("BURAYA");
+}
+
+function render() {
+  const main = $("#main"), top = $("#topbar"), tabs = $("#tabs");
+  main.replaceChildren();
+  if (!yapilandirmaTamam()) {
+    top.hidden = tabs.hidden = true;
+    main.append(el("div", { class: "card login" }, el("h2", { text: "Kurulum gerekli" }),
+      el("p", { class: "muted", text: "firebase-config.js dosyasındaki BURAYA_… alanlarını Firebase proje bilgilerinizle doldurun (KURULUM_FIREBASE.txt)." })));
+    return;
+  }
+  if (state.yukleniyor) { top.hidden = tabs.hidden = true; main.append(el("div", { class: "empty", text: "Yükleniyor…" })); return; }
+  if (!state.user) { top.hidden = tabs.hidden = true; main.append(viewLogin(state.hata)); return; }
+
+  top.hidden = tabs.hidden = false;
+  const d = state.data;
+  $("#sync").textContent = d && d.guncelleme
+    ? "Masaüstü son güncelleme: " + new Date(d.guncelleme).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })
+    : "Veri bekleniyor…";
+  const badge = $("#badge"), n = d ? bekleyenler().length : 0;
+  badge.hidden = !n; badge.textContent = n;
+  tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === state.tab)));
+
+  if (state.hata) main.append(el("div", { class: "banner err", role: "alert", text: state.hata }));
+  if (!d) {
+    main.append(el("div", { class: "card empty" }, el("b", { text: "Henüz veri yok" }),
+      "Masaüstü uygulamada '⚙ Bulut Ayarları'ndan bağlanın ve '☁ Telefona Gönder'e basın."));
+    return;
+  }
+  const yas = d.guncelleme ? (Date.now() - new Date(d.guncelleme).getTime()) / 86400000 : 0;
+  if (yas > 3) main.append(el("div", { class: "banner", text: `Masaüstü uygulama ${Math.floor(yas)} gündür veri göndermedi. Bitiş günleri bugüne göre hesaplanır, ancak yeni Excel verisi için bilgisayardaki uygulamayı açın.` }));
+  main.append(...(state.tab === "bitis" ? viewBitis() : state.tab === "aylik" ? viewAylik() : viewYillik()));
+}
+
+/* ---------------- Bildirim ---------------- */
+
+const bildirimDurumu = () => ("Notification" in window ? Notification.permission : "unsupported");
+async function bildirimKontrol() {
+  if (bildirimDurumu() !== "granted" || !state.data) return;
+  const n = bekleyenler().length, bugun = new Date().toDateString();
+  if (!n || store.get("sonBildirim", "") === bugun) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return;
+    await reg.showNotification("Poliçe bitişi yaklaşıyor", { body: `${n} poliçenin bitimine ${etkinEsik()} gün veya daha az kaldı`,
+      icon: "icon-192.png", tag: "bitis" });
+    store.set("sonBildirim", bugun);
+  } catch (_) {}
+}
+
+/* ---------------- Firebase ---------------- */
+
+function dinle() {
+  if (unsub) unsub();
+  unsub = db.doc("snapshot/latest").onSnapshot((s) => {
+    state.data = s.exists ? s.data() : null; state.hata = null; render(); bildirimKontrol();
+  }, (err) => {
+    state.hata = err.code === "permission-denied"
+      ? "Bu hesabın veriye erişim izni yok. firestore.rules içindeki e-posta adresini kontrol edin."
+      : "Veri okunamadı: " + (err.message || err.code);
+    render();
+  });
+}
+
+function baslat() {
+  if (yapilandirmaTamam()) {
+    firebase.initializeApp(window.FIREBASE_CONFIG);
+    auth = firebase.auth(); db = firebase.firestore();
+    try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (_) {}
+    auth.onAuthStateChanged((u) => {
+      state.user = u; state.yukleniyor = false;
+      if (u) dinle(); else { if (unsub) unsub(); state.data = null; }
+      render();
+    });
+  } else { state.yukleniyor = false; render(); }
+}
+
+$("#tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]"); if (!b) return;
+  state.tab = b.dataset.tab; render(); window.scrollTo(0, 0);
+});
+$("#logout").addEventListener("click", () => auth && auth.signOut());
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { render(); bildirimKontrol(); } });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+render(); baslat();
+</script>
+</body>
+</html>

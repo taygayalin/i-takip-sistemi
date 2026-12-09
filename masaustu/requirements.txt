@@ -1,0 +1,2 @@
+openpyxl
+winotify; sys_platform == "win32"

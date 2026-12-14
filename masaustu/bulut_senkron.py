@@ -18,11 +18,13 @@ import urllib.parse
 import urllib.request
 
 import hatirlatma
+import sigortali
 
 AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
 TOKEN_URL = "https://securetoken.googleapis.com/v1/token"
 FIRESTORE_URL = "https://firestore.googleapis.com/v1"
 SNAPSHOT_YOLU = "snapshot/latest"
+SIGORTALI_ON_EK = "snapshot/sigortali_"  # mevcut Firestore kuralı (snapshot/{doc}) bunları da kapsar
 SNAPSHOT_SURUM = 1
 YAKLASAN_EKSTRA_GUN = 31     # telefon, eşiği 45 güne kadar çıkarabilsin
 YAKLASAN_EN_FAZLA = 1500     # Firestore doküman sınırı (1 MiB) için güvenlik
@@ -198,6 +200,19 @@ class FirebaseClient:
             raise BulutHata("Buluta yazılamadı: " + _hata_cevir(_firebase_hata_kodu(j), j))
         return j
 
+    def put_sigortali_parcalari(self, parcalar):
+        """Sigortalı listesini snapshot/sigortali_0..N-1 belgelerine yazar (her biri tek metin alanı)."""
+        for i, veri in enumerate(parcalar):
+            durum, j = self._firestore("PATCH", f"{SIGORTALI_ON_EK}{i}",
+                                       doc_to_fields({"sira": i, "veri": veri}))
+            if durum != 200:
+                raise BulutHata("Sigortalı listesi yazılamadı: " + _hata_cevir(_firebase_hata_kodu(j), j))
+
+    def put_hepsi(self, snapshot, parcalar):
+        """Önce sigortalı parçalarını, en sonda ana snapshot'ı yazar (telefon eksik parça görmesin)."""
+        self.put_sigortali_parcalari(parcalar)
+        return self.put_snapshot(snapshot)
+
     def get_snapshot(self, yol=SNAPSHOT_YOLU):
         durum, j = self._firestore("GET", yol)
         if durum != 200:
@@ -245,7 +260,14 @@ def yaklasan_satirlari(conn):
     ).fetchall()
 
 
-def build_snapshot(conn, bugun=None, esik_gun=hatirlatma.VARSAYILAN_ESIK_GUN, simdi=None):
+def build_sigortali(conn):
+    """(parçalar, özet). Parçalar ayrı belgelere yazılır; özet ana snapshot'a girer."""
+    gruplar = sigortali.gruplari_getir(conn)
+    parcalar = sigortali.parcalara_bol(gruplar)
+    return parcalar, {"parca": len(parcalar), "grup": len(gruplar), "adet": sum(g["adet"] for g in gruplar)}
+
+
+def build_snapshot(conn, bugun=None, esik_gun=hatirlatma.VARSAYILAN_ESIK_GUN, simdi=None, sigortali_ozeti=None):
     bugun = bugun or datetime.date.today()
     simdi = simdi or datetime.datetime.now(datetime.timezone.utc)
 
@@ -292,4 +314,5 @@ def build_snapshot(conn, bugun=None, esik_gun=hatirlatma.VARSAYILAN_ESIK_GUN, si
         "aylik": aylik,
         "yillik": yillik_liste,
         "yaklasan": yaklasan,
+        "sigortali": sigortali_ozeti or {"parca": 0, "grup": 0, "adet": 0},
     }

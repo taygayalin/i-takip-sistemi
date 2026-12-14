@@ -1,7 +1,7 @@
 # Tali Komisyon Takip – PC ve Telefon Uygulaması
 
 Bilgisayardaki **Tali Komisyon Takip** programının Firebase'e gönderdiği verileri telefonda gösterir
-(yaklaşan poliçe bitişleri, aylık/yıllık komisyon). Sadece görüntüleme yapar.
+(yaklaşan poliçe bitişleri, aylık/yıllık komisyon, sigortalı listesi). Sadece görüntüleme yapar.
 
 Bu depo hem **bilgisayar programını (.exe)** hem **telefon uygulamasını** GitHub üzerinde otomatik derler.
 Bilgisayarınıza Python kurmanız ya da cmd'de pyinstaller çalıştırmanız gerekmez.

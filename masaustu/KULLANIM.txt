@@ -76,11 +76,21 @@ Internet yoksa masaüstü uygulama yine çalışır; senkron bir sonraki fırsat
     pip install pyinstaller
     pyinstaller --onefile --noconsole --name TaliKomisyonTakip komisyon_takip.py
 
-dist\TaliKomisyonTakip.exe oluşur (hatirlatma.py ve bulut_senkron.py otomatik dahil edilir).
+dist\TaliKomisyonTakip.exe oluşur (hatirlatma.py, bulut_senkron.py ve sigortali.py otomatik dahil edilir).
 Veritabanı (komisyon.db) ve ayarlar (ayarlar.json) exe'nin bulunduğu klasörde oluşur; exe'yi
 hep aynı klasörde tutun, taşırsanız bu iki dosyayı da taşıyın.
 Windows bildirimi çalışmazsa:  pyinstaller --onefile --noconsole --hidden-import winotify ...
 
+
+SİGORTALILAR SEKMESİ (👥)
+-------------------------
+Tüm dönemlerdeki poliçeler sigortalı adına göre gruplanır (aynı isim farklı yazılsa da tek grup olur);
+her grubun içinde poliçeler Başlama Tarihi'ne göre eskiden yeniye sıralanır (tarihsizler en sonda).
+Satırda: başlama, bitiş (başlama + 1 yıl), şirket, poliçe türü, plaka, poliçe no, net prim, tali komisyon.
+Grup satırı toplamları gösterir. Eksi primli (iptal) satırlar kırmızıdır.
+Üstteki kutuyla ad, plaka veya poliçe no aranır (Türkçe karakter yazmak şart değil: "cagl" → ÇAĞLAR).
+Aynı liste telefondaki "Sigortalı" sekmesinde de görünür (bağlıysanız Excel yüklediğinizde güncellenir).
+Not: Bu sekme seçili dönemlere bakmaz, her zaman tüm kayıtları gösterir.
 
 YEDEKLEME
 ---------
@@ -90,5 +100,5 @@ Tüm kayıtlar komisyon.db dosyasındadır; arada bir kopyalayın. (Telefon senk
 SORUN GİDERME
 -------------
 - "Poliçe No ve Net Prim başlıkları bulunamadı": Excel beklenen Sofis formatında değil.
-- "ModuleNotFoundError: hatirlatma / bulut_senkron": .py dosyaları aynı klasörde olmalı.
+- "ModuleNotFoundError: hatirlatma / bulut_senkron / sigortali": .py dosyaları aynı klasörde olmalı.
 - Telefon senkron hataları ve çözümleri: KURULUM_FIREBASE.txt'nin sonundaki liste.

@@ -1,6 +1,6 @@
 // Basit service worker: uygulama kabuğunu çevrimdışı açılabilir yapar.
 // Firestore verisi için ayrıca Firestore'un kendi çevrimdışı önbelleği kullanılır.
-const SURUM = "komisyon-v1";
+const SURUM = "komisyon-v2";
 const KABUK = ["./", "./index.html", "./firebase-config.js", "./manifest.webmanifest",
                "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 

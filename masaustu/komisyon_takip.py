@@ -69,6 +69,7 @@ except ImportError:
 
 import hatirlatma
 import bulut_senkron
+import sigortali
 
 APP_TITLE = "Tali Komisyon Takip"
 
@@ -331,6 +332,7 @@ class App(tk.Tk):
         self._build_ui()
         self._refresh_donem_list()
         self._refresh_yaklasan()
+        self._refresh_sigortalilar()
 
         self.after(400, self._sync_poll)
         self.after(600, self._acilis_kontrolu)
@@ -493,6 +495,40 @@ class App(tk.Tk):
         self.tree_yaklasan.configure(yscrollcommand=yvsb.set)
         yvsb.pack(side=tk.RIGHT, fill=tk.Y, pady=(0, 8))
         self.tree_yaklasan.pack(fill=tk.BOTH, expand=True, padx=(8, 0), pady=(0, 8))
+
+        # Sigortalilar sekmesi (en sona eklenir; onceki sekme sirasi degismez)
+        sg = ttk.Frame(self.notebook)
+        self.notebook.add(sg, text="👥 Sigortalılar")
+        sust = ttk.Frame(sg)
+        sust.pack(fill=tk.X, padx=8, pady=(8, 4))
+        ttk.Label(sust, text="Ara (ad, plaka, poliçe no):").pack(side=tk.LEFT)
+        self.sigortali_ara_var = tk.StringVar()
+        ent = ttk.Entry(sust, textvariable=self.sigortali_ara_var, width=28)
+        ent.pack(side=tk.LEFT, padx=(6, 10))
+        self.sigortali_ara_var.trace_add("write", lambda *_: self._refresh_sigortalilar())
+        ttk.Button(sust, text="Tümünü aç", command=lambda: self._sigortali_ac_kapa(True)).pack(side=tk.LEFT, padx=2)
+        ttk.Button(sust, text="Tümünü kapat", command=lambda: self._sigortali_ac_kapa(False)).pack(side=tk.LEFT, padx=2)
+        self.sigortali_ozet_label = ttk.Label(sust, text="", font=("", 9, "bold"))
+        self.sigortali_ozet_label.pack(side=tk.RIGHT)
+        ttk.Label(sg, text="Tüm dönemlerdeki poliçeler, sigortalı adına göre gruplanır; her grubun içinde Başlama "
+                           "Tarihi'ne göre eskiden yeniye sıralanır. Bitiş = Başlama + 1 yıl.",
+                  font=("", 8), foreground="#666").pack(anchor="w", padx=8)
+        scols = ("bitis", "sirket", "tur", "plaka", "police_no", "net_prim", "tali")
+        shead = {"bitis": "Bitiş", "sirket": "Şirket", "tur": "Poliçe Türü", "plaka": "Plaka",
+                 "police_no": "Poliçe No", "net_prim": "Net Prim", "tali": "Tali Komisyon"}
+        self.tree_sigortali = ttk.Treeview(sg, columns=scols, show="tree headings")
+        self.tree_sigortali.heading("#0", text="Sigortalı  /  Başlama Tarihi")
+        self.tree_sigortali.column("#0", width=330, anchor="w")
+        for c in scols:
+            self.tree_sigortali.heading(c, text=shead[c])
+            self.tree_sigortali.column(c, width=100 if c in ("bitis", "net_prim", "tali") else 110,
+                                       anchor="e" if c in ("net_prim", "tali", "bitis") else "w")
+        self.tree_sigortali.tag_configure("grup", background="#e8eefc", font=("", 9, "bold"))
+        self.tree_sigortali.tag_configure("eksi", foreground="#b00020")
+        ssb = ttk.Scrollbar(sg, orient="vertical", command=self.tree_sigortali.yview)
+        self.tree_sigortali.configure(yscrollcommand=ssb.set)
+        ssb.pack(side=tk.RIGHT, fill=tk.Y, pady=(0, 8))
+        self.tree_sigortali.pack(fill=tk.BOTH, expand=True, padx=(8, 0), pady=(0, 8))
 
         # Alt toplam cubugu
         bottom = ttk.Frame(self, padding=8, relief="groove")
@@ -999,10 +1035,53 @@ class App(tk.Tk):
 
     # ---------------- Bulut (telefon) senkronu ----------------
 
+    def _sigortali_ac_kapa(self, ac):
+        for iid in self.tree_sigortali.get_children():
+            self.tree_sigortali.item(iid, open=ac)
+
+    def _refresh_sigortalilar(self):
+        """Sigortali listesi: tum donemler; arama kutusuna gore suzulur."""
+        if not hasattr(self, "tree_sigortali"):
+            return
+        tree = self.tree_sigortali
+        for iid in tree.get_children():
+            tree.delete(iid)
+        sorgu = sigortali.ara_anahtari(self.sigortali_ara_var.get())
+        gruplar = sigortali.gruplari_getir(self.conn)
+        sg_say, pol_say = 0, 0
+        for g in gruplar:
+            if sorgu:
+                ad_uyar = sorgu in sigortali.ara_anahtari(g["unvan"])
+                pol = g["policeler"] if ad_uyar else [
+                    p for p in g["policeler"]
+                    if sorgu in sigortali.ara_anahtari(p["plaka"]) or sorgu in sigortali.ara_anahtari(p["police_no"])]
+                if not pol:
+                    continue
+            else:
+                pol = g["policeler"]
+            sg_say += 1
+            pol_say += len(pol)
+            parent = tree.insert(
+                "", tk.END, open=bool(sorgu), tags=("grup",),
+                text=f"{g['unvan']}  ({len(pol)} poliçe)",
+                values=("", "", "", "", "", fmt_tl(sum(p["net_prim"] for p in pol)),
+                        fmt_tl(sum(p["tali"] for p in pol))))
+            for p in pol:
+                tree.insert(parent, tk.END, tags=("eksi",) if p["net_prim"] < 0 else (),
+                            text="    " + (p["baslama"].strftime("%d.%m.%Y") if p["baslama"] else "(tarihsiz)"),
+                            values=(p["bitis"].strftime("%d.%m.%Y") if p["bitis"] else "", p["sirket"], p["tur"],
+                                    p["plaka"], p["police_no"], fmt_tl(p["net_prim"]), fmt_tl(p["tali"])))
+        self.sigortali_ozet_label.config(text=f"{sg_say} sigortalı · {pol_say} poliçe")
+
     def _bulut_durum_metni(self, son=None):
         if bulut_senkron.client_from_ayar(self.ayarlar) is None:
             return "☁ Telefon senkronu kapalı (⚙ Bulut Ayarları'ndan bağlanın)"
         return f"☁ Telefon senkronu açık{(' - son gönderim: ' + son) if son else ''}"
+
+    def _snapshot_hazirla(self):
+        parcalar, ozet = bulut_senkron.build_sigortali(self.conn)
+        snap = bulut_senkron.build_snapshot(self.conn, datetime.date.today(), self.esik_gun, sigortali_ozeti=ozet)
+        return snap, parcalar
 
     def _sync_baslat(self, manuel=False):
         client = bulut_senkron.client_from_ayar(self.ayarlar)
@@ -1014,13 +1093,13 @@ class App(tk.Tk):
         if self._sync_calisiyor:
             self._sync_bekliyor = True
             return
-        snap = bulut_senkron.build_snapshot(self.conn, datetime.date.today(), self.esik_gun)  # ana is parcaciginda
+        snap, parcalar = self._snapshot_hazirla()  # sqlite: ana is parcaciginda
         self._sync_calisiyor = True
         self.cloud_var.set("☁ Telefona gönderiliyor…")
 
         def is_parcacigi():
             try:
-                client.put_snapshot(snap)
+                client.put_hepsi(snap, parcalar)
                 self._sync_kuyruk.put(("ok", manuel, client.refresh_token))
             except Exception as e:  # noqa: BLE001 - kullaniciya mesaj olarak gosterilir
                 self._sync_kuyruk.put(("hata", manuel, str(e)))
@@ -1055,6 +1134,7 @@ class App(tk.Tk):
     def _veri_degisti(self):
         """Excel yukleme/silme sonrasi: hatirlatma listesini ve (bagliysa) bulutu guncelle."""
         self._refresh_yaklasan()
+        self._refresh_sigortalilar()
         self._sync_baslat()
 
     def on_bulut_ayarlari(self):
@@ -1090,7 +1170,8 @@ class App(tk.Tk):
             try:
                 client = bulut_senkron.FirebaseClient(api, proje)
                 client.sign_in(eposta, sifre)
-                client.put_snapshot(bulut_senkron.build_snapshot(self.conn, datetime.date.today(), self.esik_gun))
+                snap, parcalar = self._snapshot_hazirla()
+                client.put_hepsi(snap, parcalar)
             except Exception as e:  # noqa: BLE001
                 win.config(cursor="")
                 messagebox.showerror(APP_TITLE, str(e), parent=win)

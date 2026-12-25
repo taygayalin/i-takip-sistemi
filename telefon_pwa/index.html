@@ -86,6 +86,15 @@ main.wrap{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .detail h4{margin:12px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .detail .tr{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:4px 0}
 .detail .tr span:first-child{color:var(--muted)}
+/* yenilendi tiki */
+.item{grid-template-areas:"d b" "t t"}
+.item .days{grid-area:d}.item .body{grid-area:b}
+.tik{grid-area:t;display:flex;align-items:center;gap:10px;margin-top:2px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-size:15px;cursor:pointer;user-select:none}
+.tik input{width:22px;height:22px;accent-color:var(--ok);flex:none}
+.tik small{margin-left:auto;color:var(--muted);font-size:12px}
+.snack{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9;max-width:536px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:11px 14px;display:flex;gap:12px;align-items:center;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.28)}
+.snack span{flex:1}
+.snack button{background:none;border:0;color:var(--accent);font-weight:700;font-size:14px;cursor:pointer;padding:4px 6px}
 /* sigortali */
 .search{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px;margin-top:12px}
 .pol{padding:9px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;font-size:14px}
@@ -157,8 +166,8 @@ const store = {
 
 const state = { user: null, data: null, hata: null, tab: "bitis", esik: store.get("esik", null),
                 yenilenenGoster: store.get("yenilenenGoster", false), acik: new Set(), yukleniyor: true,
-                sgAra: "", sgAcik: new Set(), sgLimit: 60, sgParcalar: {}, sgParcaSayisi: 0, sgGruplar: null };
-let auth = null, db = null, unsub = null, sgUnsubs = [];
+                isaret: {}, sonIsaret: null, sgAra: "", sgAcik: new Set(), sgLimit: 60, sgParcalar: {}, sgParcaSayisi: 0, sgGruplar: null };
+let auth = null, db = null, unsub = null, isaretUnsub = null, sgUnsubs = [];
 
 function gunFarki(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -173,7 +182,10 @@ function yaklasanListe() {
   if (!state.data) return [];
   const esik = etkinEsik();
   return (state.data.yaklasan || [])
-    .map((p) => ({ ...p, kalan: gunFarki(p.bitis_iso) }))
+    .map((p) => {
+      const m = p.anahtar ? state.isaret[p.anahtar] : null;      /* telefon/PC'de elle atilan tik, otomatik tespiti gecer */
+      return { ...p, kalan: gunFarki(p.bitis_iso), yenilendi: m ? Number(m.d) === 1 : p.yenilendi, elle: !!m || !!p.elle };
+    })
     .filter((p) => p.kalan >= 0 && p.kalan <= esik)
     .sort((a, b) => a.kalan - b.kalan || a.unvan.localeCompare(b.unvan, "tr"));
 }
@@ -203,6 +215,21 @@ function girisHatasi(err) {
   if (c === "auth/network-request-failed") return "İnternet bağlantısı yok.";
   if (c === "auth/operation-not-allowed") return "Firebase'de E-posta/Şifre girişi etkin değil.";
   return "Giriş yapılamadı: " + (err && err.message ? err.message : c);
+}
+
+async function isaretYaz(p, deger) {
+  if (!p.anahtar || !db) return;
+  const kayit = { d: deger ? 1 : 0, t: Date.now() };
+  state.isaret = { ...state.isaret, [p.anahtar]: kayit };
+  state.sonIsaret = { anahtar: p.anahtar, unvan: p.unvan, d: kayit.d, ts: kayit.t };
+  render(); bildirimKontrol();
+  setTimeout(() => { if (state.sonIsaret && state.sonIsaret.ts === kayit.t) { state.sonIsaret = null; render(); } }, 8000);
+  try {
+    await db.doc("snapshot/isaretler").set({ map: { [p.anahtar]: kayit } }, { merge: true });
+  } catch (err) {
+    state.hata = "İşaret kaydedilemedi: " + (err.code === "permission-denied" ? "izin yok (Firestore kuralları)" : (err.message || err.code));
+    render();
+  }
 }
 
 function viewBitis() {
@@ -235,8 +262,11 @@ function viewBitis() {
     const ek = [p.tur, p.sirket, p.plaka].filter(Boolean).join(" · ");
     out.push(el("div", { class: "card item" },
       el("div", { class: "days " + sinif + (p.kalan === 0 ? " today" : "") }, el("b", { text: p.kalan === 0 ? "BUGÜN" : String(p.kalan) }), p.kalan === 0 ? null : el("span", { text: "gün" })),
-      el("div", {}, el("h3", { text: p.unvan }), el("p", { text: ek }),
-        el("p", { text: `Bitiş ${p.bitis} · Prim ${tl(p.net_prim)}${p.yenilendi ? " · Yenilendi ✓" : ""}` }))));
+      el("div", { class: "body" }, el("h3", { text: p.unvan }), el("p", { text: ek }),
+        el("p", { text: `Bitiş ${p.bitis} · Prim ${tl(p.net_prim)}${p.yenilendi ? " · Yenilendi ✓" : ""}` })),
+      p.anahtar ? el("label", { class: "tik" },
+        el("input", { type: "checkbox", checked: p.yenilendi, "aria-label": p.unvan + " yenilendi", onchange: (e) => isaretYaz(p, e.target.checked) }),
+        "Yenilendi", p.elle ? el("small", { text: "elle işaretlendi" }) : null) : null));
   }
   return out;
 }
@@ -398,6 +428,14 @@ function render() {
   }
   const yas = d.guncelleme ? (Date.now() - new Date(d.guncelleme).getTime()) / 86400000 : 0;
   if (yas > 3) main.append(el("div", { class: "banner", text: `Masaüstü uygulama ${Math.floor(yas)} gündür veri göndermedi. Bitiş günleri bugüne göre hesaplanır, ancak yeni Excel verisi için bilgisayardaki uygulamayı açın.` }));
+  if (state.sonIsaret && state.tab === "bitis") {
+    const si = state.sonIsaret;
+    main.append(el("div", { class: "snack", role: "status" },
+      el("span", { text: `${si.unvan}: ${si.d ? "yenilendi olarak işaretlendi" : "yenilenmedi olarak işaretlendi"}` }),
+      el("button", { type: "button", text: "Geri al", onclick: () => {
+        const p = (state.data.yaklasan || []).find((x) => x.anahtar === si.anahtar);
+        state.sonIsaret = null; if (p) isaretYaz(p, !si.d); else render(); } })));
+  }
   main.append(...(state.tab === "bitis" ? viewBitis() : state.tab === "aylik" ? viewAylik() : state.tab === "sigortali" ? viewSigortali() : viewYillik()));
 }
 
@@ -421,6 +459,10 @@ async function bildirimKontrol() {
 
 function dinle() {
   if (unsub) unsub();
+  if (isaretUnsub) isaretUnsub();
+  isaretUnsub = db.doc("snapshot/isaretler").onSnapshot((s) => {
+    state.isaret = (s.exists && s.data().map) || {}; render(); bildirimKontrol();
+  }, () => {});
   unsub = db.doc("snapshot/latest").onSnapshot((s) => {
     state.data = s.exists ? s.data() : null; state.hata = null;
     sgDinle(state.data && state.data.sigortali);
@@ -440,7 +482,7 @@ function baslat() {
     try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (_) {}
     auth.onAuthStateChanged((u) => {
       state.user = u; state.yukleniyor = false;
-      if (u) dinle(); else { if (unsub) unsub(); sgUnsubs.forEach((f) => f()); sgUnsubs = []; state.sgParcaSayisi = 0; state.sgGruplar = null; state.data = null; }
+      if (u) dinle(); else { if (unsub) unsub(); if (isaretUnsub) isaretUnsub(); isaretUnsub = null; state.isaret = {}; sgUnsubs.forEach((f) => f()); sgUnsubs = []; state.sgParcaSayisi = 0; state.sgGruplar = null; state.data = null; }
       render();
     });
   } else { state.yukleniyor = false; render(); }

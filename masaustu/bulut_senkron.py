@@ -24,6 +24,7 @@ AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPasswor
 TOKEN_URL = "https://securetoken.googleapis.com/v1/token"
 FIRESTORE_URL = "https://firestore.googleapis.com/v1"
 SNAPSHOT_YOLU = "snapshot/latest"
+ISARET_YOLU = "snapshot/isaretler"  # elle "yenilendi" isaretleri: PC ve telefon ikisi de yazar
 SIGORTALI_ON_EK = "snapshot/sigortali_"  # mevcut Firestore kuralı (snapshot/{doc}) bunları da kapsar
 SNAPSHOT_SURUM = 1
 YAKLASAN_EKSTRA_GUN = 31     # telefon, eşiği 45 güne kadar çıkarabilsin
@@ -188,11 +189,11 @@ class FirebaseClient:
         return (f"{self.firestore_url}/projects/{urllib.parse.quote(self.project_id)}"
                 f"/databases/(default)/documents/{yol}")
 
-    def _firestore(self, method, yol, payload=None):
+    def _firestore(self, method, yol, payload=None, sorgu=""):
         token = self.ensure_token()
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
         body = json.dumps(payload).encode() if payload is not None else None
-        return self._http(method, self._doc_url(yol), headers, body)
+        return self._http(method, self._doc_url(yol) + sorgu, headers, body)
 
     def put_snapshot(self, snapshot, yol=SNAPSHOT_YOLU):
         durum, j = self._firestore("PATCH", yol, doc_to_fields(snapshot))
@@ -212,6 +213,32 @@ class FirebaseClient:
         """Önce sigortalı parçalarını, en sonda ana snapshot'ı yazar (telefon eksik parça görmesin)."""
         self.put_sigortali_parcalari(parcalar)
         return self.put_snapshot(snapshot)
+
+    def get_isaretler(self):
+        """Buluttaki elle işaretler: {anahtar: (durum 1/0, zaman ms)}. Belge yoksa boş."""
+        durum, j = self._firestore("GET", ISARET_YOLU)
+        if durum == 404:
+            return {}
+        if durum != 200:
+            raise BulutHata("İşaretler okunamadı: " + _hata_cevir(_firebase_hata_kodu(j), j))
+        sonuc = {}
+        for a, v in (fields_to_doc(j).get("map") or {}).items():
+            try:
+                sonuc[a] = (1 if int(v["d"]) else 0, int(v["t"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+        return sonuc
+
+    def put_isaretler(self, isaretler):
+        """Yalnızca verilen anahtarları yazar (updateMask) — telefonun yazdığı diğer işaretlere dokunmaz."""
+        anahtarlar = sorted(isaretler)
+        for i in range(0, len(anahtarlar), 100):
+            grup = anahtarlar[i:i + 100]
+            sorgu = "?" + "&".join("updateMask.fieldPaths=map." + urllib.parse.quote(a, safe="") for a in grup)
+            govde = {"fields": {"map": to_fs({a: {"d": int(isaretler[a][0]), "t": int(isaretler[a][1])} for a in grup})}}
+            durum, j = self._firestore("PATCH", ISARET_YOLU, govde, sorgu)
+            if durum != 200:
+                raise BulutHata("İşaretler yazılamadı: " + _hata_cevir(_firebase_hata_kodu(j), j))
 
     def get_snapshot(self, yol=SNAPSHOT_YOLU):
         durum, j = self._firestore("GET", yol)
@@ -267,7 +294,8 @@ def build_sigortali(conn):
     return parcalar, {"parca": len(parcalar), "grup": len(gruplar), "adet": sum(g["adet"] for g in gruplar)}
 
 
-def build_snapshot(conn, bugun=None, esik_gun=hatirlatma.VARSAYILAN_ESIK_GUN, simdi=None, sigortali_ozeti=None):
+def build_snapshot(conn, bugun=None, esik_gun=hatirlatma.VARSAYILAN_ESIK_GUN, simdi=None, sigortali_ozeti=None,
+                   haric_turler=(), isaretler=None):
     bugun = bugun or datetime.date.today()
     simdi = simdi or datetime.datetime.now(datetime.timezone.utc)
 
@@ -298,8 +326,10 @@ def build_snapshot(conn, bugun=None, esik_gun=hatirlatma.VARSAYILAN_ESIK_GUN, si
     toplam = {"adet": sum(a["adet"] for a in aylik), "net_prim": _r2(sum(a["net_prim"] for a in aylik)),
               "ac": _r2(sum(a["ac"] for a in aylik)), "tali": _r2(sum(a["tali"] for a in aylik))}
 
-    yak = hatirlatma.yaklasan_policeler(yaklasan_satirlari(conn), bugun, esik_gun, YAKLASAN_EKSTRA_GUN)
+    yak = hatirlatma.yaklasan_policeler(yaklasan_satirlari(conn), bugun, esik_gun, YAKLASAN_EKSTRA_GUN,
+                                        haric_turler=haric_turler, isaretler=isaretler)
     yaklasan = [{
+        "anahtar": p["anahtar"], "elle": bool(p["elle"]),
         "unvan": p["unvan"], "police_no": p["police_no"], "plaka": p["plaka"], "sirket": p["sirket"],
         "tur": p["tur"], "baslama": p["baslama"].strftime("%d.%m.%Y"), "bitis": p["bitis"].strftime("%d.%m.%Y"),
         "bitis_iso": p["bitis"].isoformat(), "net_prim": _r2(p["net_prim"]), "yenilendi": bool(p["yenilendi"]),
@@ -315,4 +345,5 @@ def build_snapshot(conn, bugun=None, esik_gun=hatirlatma.VARSAYILAN_ESIK_GUN, si
         "yillik": yillik_liste,
         "yaklasan": yaklasan,
         "sigortali": sigortali_ozeti or {"parca": 0, "grup": 0, "adet": 0},
+        "haric_turler": [str(x) for x in (haric_turler or ())],
     }

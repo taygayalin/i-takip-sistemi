@@ -26,13 +26,13 @@ jobs:
 
       - name: Kaynak kodu denetle
         working-directory: masaustu
-        run: python -m py_compile komisyon_takip.py hatirlatma.py bulut_senkron.py
+        run: python -m py_compile komisyon_takip.py hatirlatma.py bulut_senkron.py sigortali.py isaretler.py
 
       - name: EXE derle
         working-directory: masaustu
         run: >
           python -m PyInstaller --onefile --noconsole --name TaliKomisyonTakip
-          --hidden-import winotify --hidden-import hatirlatma --hidden-import bulut_senkron
+          --hidden-import winotify --hidden-import hatirlatma --hidden-import bulut_senkron --hidden-import sigortali --hidden-import isaretler
           komisyon_takip.py
 
       - name: Yapıt olarak yükle

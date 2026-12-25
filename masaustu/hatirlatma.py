@@ -13,6 +13,7 @@ Gereksiz uyarıları azaltmak için:
     tarihli poliçe varsa eski poliçe 'yenilendi' sayılır.
 """
 import datetime
+import hashlib
 import re
 
 DATE_FMT = "%d.%m.%Y"
@@ -50,6 +51,28 @@ def norm_plaka(p):
     return p.lstrip("0")
 
 
+_ASCII = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u"})
+
+
+def tur_norm(s):
+    """Tür karşılaştırması: büyük/küçük harf ve Türkçe karakter duyarsız (Seyahat = SEYAHAT = seyahat)."""
+    s = " ".join(str(s or "").split()).replace("İ", "i").replace("I", "ı")
+    return s.lower().translate(_ASCII)
+
+
+def tur_haric_mi(tur, haric_turler):
+    """Poliçe türü, hariç listesindeki bir ifadeyi İÇERİYORSA True ('SEYAHAT' -> 'YURTDIŞI SEYAHAT SAĞLIK' de hariç)."""
+    t = tur_norm(tur)
+    return bool(t) and any(h and h in t for h in (tur_norm(x) for x in (haric_turler or ())))
+
+
+def anahtar_uret(police_no, baslama, plaka):
+    """Bir poliçenin kalıcı kimliği (telefon ve PC aynı üretir): zeyilname satırları aynı anahtara düşer.
+    Firestore alan adı olarak güvenli olsun diye 'k' + 16 onaltılık karakter."""
+    ham = f"{str(police_no).strip()}|{baslama.isoformat()}|{norm_plaka(plaka)}"
+    return "k" + hashlib.sha1(ham.encode("utf-8")).hexdigest()[:16]
+
+
 def _norm_text(s):
     return " ".join(str(s or "").split()).casefold()
 
@@ -67,6 +90,7 @@ def policeleri_hazirla(satirlar):
         if mevcut is not None and mevcut["net_prim"] >= net:
             continue
         tekil[key] = {
+            "anahtar": anahtar_uret(pno, bas, plaka),
             "unvan": (unvan or "").strip(),
             "police_no": str(pno),
             "plaka": (plaka or "") if plaka else "",
@@ -101,10 +125,18 @@ def yenilenmis_isaretle(policeler):
     return policeler
 
 
-def yaklasan_policeler(satirlar, bugun=None, esik_gun=VARSAYILAN_ESIK_GUN, ekstra_pencere=0):
+def yaklasan_policeler(satirlar, bugun=None, esik_gun=VARSAYILAN_ESIK_GUN, ekstra_pencere=0,
+                       haric_turler=(), isaretler=None):
     """Bitişine 0..(esik_gun+ekstra_pencere) gün kalan poliçeleri, kalan güne göre
-    sıralı döndürür. Her sözlükte 'kalan' ve 'yenilendi' alanı bulunur."""
+    sıralı döndürür. Her sözlükte 'kalan' ve 'yenilendi' alanı bulunur.
+
+    haric_turler: yenilenmeyen (tek seferlik) türler, örn. ["SEYAHAT"]; bu türler hiç listelenmez.
+    isaretler: {anahtar: True/False} elle işaretler; otomatik tespitin üzerine geçer
+    ('otomatik' alanı otomatik tespiti, 'elle' alanı elle işaret olup olmadığını gösterir)."""
     bugun = bugun or datetime.date.today()
+    isaretler = isaretler or {}
+    if haric_turler:
+        satirlar = [r for r in satirlar if not tur_haric_mi(r[4], haric_turler)]
     liste = yenilenmis_isaretle(policeleri_hazirla(satirlar))
     sonuc = []
     for p in liste:
@@ -112,6 +144,10 @@ def yaklasan_policeler(satirlar, bugun=None, esik_gun=VARSAYILAN_ESIK_GUN, ekstr
         if 0 <= kalan <= esik_gun + ekstra_pencere:
             p = dict(p)
             p["kalan"] = kalan
+            p["otomatik"] = bool(p["yenilendi"])
+            p["elle"] = p["anahtar"] in isaretler
+            if p["elle"]:
+                p["yenilendi"] = bool(isaretler[p["anahtar"]])
             sonuc.append(p)
     sonuc.sort(key=lambda p: (p["kalan"], p["unvan"]))
     return sonuc

@@ -70,6 +70,7 @@ except ImportError:
 import hatirlatma
 import bulut_senkron
 import sigortali
+import isaretler
 
 APP_TITLE = "Tali Komisyon Takip"
 
@@ -210,6 +211,7 @@ def init_db():
             FOREIGN KEY (donem_id) REFERENCES donemler(id) ON DELETE CASCADE
         )
     """)
+    isaretler.tablo_olustur(conn)
     conn.commit()
     return conn
 
@@ -324,6 +326,9 @@ class App(tk.Tk):
         # Ayarlar (esik gun, bulut baglantisi) - ayarlar.json
         self.ayarlar = bulut_senkron.ayar_yukle(AYAR_PATH)
         self.esik_gun = int(self.ayarlar.get("esik_gun", hatirlatma.VARSAYILAN_ESIK_GUN))
+        # Yenilenmeyen (tek seferlik) poliçe türleri: hatırlatmaya hiç girmez. Varsayılan: seyahat.
+        self.haric_turler = [str(x) for x in self.ayarlar.get("haric_turler", ["SEYAHAT"])]
+        self._yaklasan_son = {}
         self._sync_kuyruk = queue.Queue()
         self._sync_calisiyor = False
         self._sync_bekliyor = False
@@ -335,6 +340,7 @@ class App(tk.Tk):
         self._refresh_sigortalilar()
 
         self.after(400, self._sync_poll)
+        self.after(5000, self._isaret_dongusu)
         self.after(600, self._acilis_kontrolu)
         self.after(3600 * 1000, self._saatlik_kontrol)
 
@@ -474,15 +480,29 @@ class App(tk.Tk):
         self.yaklasan_ozet_label = ttk.Label(ust, text="", font=("", 9, "bold"))
         self.yaklasan_ozet_label.pack(side=tk.RIGHT)
 
+        ust2 = ttk.Frame(self.yaklasan_frame)
+        ust2.pack(fill=tk.X, padx=8, pady=(0, 4))
+        ttk.Button(ust2, text="✔ Seçiliyi Yenilendi / Yenilenmedi yap",
+                   command=self._yenilendi_secili).pack(side=tk.LEFT)
+        ttk.Button(ust2, text="⚙ Yenilenmeyen Türler…", command=self.on_haric_turler).pack(side=tk.LEFT, padx=8)
+        self.haric_label = ttk.Label(ust2, text="", font=("", 8), foreground="#666")
+        self.haric_label.pack(side=tk.LEFT)
+
         ttk.Label(self.yaklasan_frame,
                   text="Bitiş tarihi = Başlama tarihi + 1 yıl. İptal (eksi prim) satırları ve yenilenmiş poliçeler "
-                       "varsayılan olarak listelenmez.", font=("", 8), foreground="#666").pack(anchor="w", padx=8)
+                       "varsayılan olarak listelenmez. Soldaki kutuya (☐) tıklayarak 'Yenilendi' işaretleyin; "
+                       "tekrar tıklarsanız geri alırsınız.", font=("", 8), foreground="#666").pack(anchor="w", padx=8)
 
         ycols = ("kalan", "bitis", "unvan", "police_no", "plaka", "sirket", "tur", "baslama", "net_prim", "durum")
         yhead = {"kalan": "Kalan Gün", "bitis": "Bitiş", "unvan": "Ünvanı", "police_no": "Poliçe No",
                  "plaka": "Plaka", "sirket": "Şirket", "tur": "Poliçe Türü", "baslama": "Başlama",
                  "net_prim": "Net Prim", "durum": "Durum"}
-        self.tree_yaklasan = ttk.Treeview(self.yaklasan_frame, columns=ycols, show="headings")
+        self.tree_yaklasan = ttk.Treeview(self.yaklasan_frame, columns=ycols, show="tree headings",
+                                          selectmode="extended")
+        self.tree_yaklasan.heading("#0", text="Yenilendi")
+        self.tree_yaklasan.column("#0", width=80, minwidth=70, stretch=False, anchor="center")
+        self.tree_yaklasan.bind("<Button-1>", self._yaklasan_tikla)
+        self.tree_yaklasan.bind("<space>", lambda e: (self._yenilendi_secili(), "break")[1])
         for c in ycols:
             self.tree_yaklasan.heading(c, text=yhead[c])
             self.tree_yaklasan.column(c, width=170 if c == "unvan" else 95,
@@ -952,7 +972,8 @@ class App(tk.Tk):
 
     def _yaklasan_hesapla(self, ekstra=0):
         return hatirlatma.yaklasan_policeler(
-            bulut_senkron.yaklasan_satirlari(self.conn), datetime.date.today(), self.esik_gun, ekstra)
+            bulut_senkron.yaklasan_satirlari(self.conn), datetime.date.today(), self.esik_gun, ekstra,
+            haric_turler=self.haric_turler, isaretler=isaretler.durumlar(self.conn))
 
     def _uyari_listesi(self):
         return hatirlatma.uyari_sayisi(self._yaklasan_hesapla(), self.esik_gun)
@@ -978,23 +999,91 @@ class App(tk.Tk):
         for item in self.tree_yaklasan.get_children():
             self.tree_yaklasan.delete(item)
         liste = self._yaklasan_hesapla()
+        self._yaklasan_son = {p["anahtar"]: p for p in liste}
+        self.haric_label.config(text="Hariç türler: " + (", ".join(self.haric_turler) if self.haric_turler else "(yok)"))
         gizle = self.yenilenen_gizle_var.get()
         gosterilen = [p for p in liste if not (gizle and p["yenilendi"])]
         for p in gosterilen:
             if p["yenilendi"]:
-                etiket, durum = "yenilendi", "Yenilendi ✓"
+                etiket, durum = "yenilendi", "Yenilendi ✓" + (" (elle)" if p["elle"] else "")
             elif p["kalan"] <= 3:
                 etiket, durum = "kritik", "ACİL"
             elif p["kalan"] <= 7:
                 etiket, durum = "uyari", "Yaklaşıyor"
             else:
                 etiket, durum = "normal", "Takip"
-            self.tree_yaklasan.insert("", tk.END, tags=(etiket,), values=(
+            if not p["yenilendi"] and p["elle"]:
+                durum += " (elle)"
+            self.tree_yaklasan.insert("", tk.END, iid=p["anahtar"], tags=(etiket,),
+                                      text="☑" if p["yenilendi"] else "☐", values=(
                 "BUGÜN" if p["kalan"] == 0 else p["kalan"], p["bitis"].strftime("%d.%m.%Y"), p["unvan"],
                 p["police_no"], p["plaka"], p["sirket"], p["tur"], p["baslama"].strftime("%d.%m.%Y"),
                 fmt_tl(p["net_prim"]), durum))
         bekleyen = sum(1 for p in liste if not p["yenilendi"])
         self.yaklasan_ozet_label.config(text=f"{bekleyen} poliçenin bitimi {self.esik_gun} gün içinde")
+
+    def _yaklasan_tikla(self, event):
+        """Soldaki ☐/☑ kutusuna tıklanınca o poliçenin 'yenilendi' durumunu değiştirir."""
+        tree = self.tree_yaklasan
+        if tree.identify_region(event.x, event.y) == "tree" and tree.identify_column(event.x) == "#0":
+            iid = tree.identify_row(event.y)
+            if iid:
+                self._yenilendi_degistir([iid])
+                return "break"
+        return None
+
+    def _yenilendi_secili(self):
+        secili = list(self.tree_yaklasan.selection())
+        if not secili:
+            messagebox.showinfo(APP_TITLE, "Önce listeden bir veya birkaç poliçe seçin (ya da soldaki kutuya tıklayın).")
+            return
+        self._yenilendi_degistir(secili)
+
+    def _yenilendi_degistir(self, anahtarlar):
+        """Her poliçenin etkin durumunun tersini elle işaret olarak kaydeder, listeyi yeniler, buluta iletir."""
+        zaman = isaretler.simdi_ms()
+        for a in anahtarlar:
+            p = self._yaklasan_son.get(a)
+            if p is None:
+                continue
+            isaretler.ayarla(self.conn, a, not p["yenilendi"], zaman)
+        self._refresh_yaklasan()
+        self._sync_baslat()
+
+    def on_haric_turler(self):
+        win = tk.Toplevel(self)
+        win.title("Yenilenmeyen Poliçe Türleri")
+        win.transient(self)
+        win.resizable(False, False)
+        ttk.Label(win, justify="left", padding=10, wraplength=420,
+                  text="Seyahat gibi tek seferlik (yenilenmeyen) poliçe türlerini virgülle ayırarak yazın. "
+                       "Bu türler 'Yaklaşan Bitişler'de, uyarı penceresinde, bildirimde ve telefondaki rozette "
+                       "çıkmaz; 'Sigortalılar' listesinde yine görünürler.\n\n"
+                       "Yazdığınız ifade türün içinde geçiyorsa eşleşir (ör. SEYAHAT → 'YURTDIŞI SEYAHAT SAĞLIK'). "
+                       "Büyük/küçük harf ve Türkçe karakter fark etmez.").pack()
+        var = tk.StringVar(value=", ".join(self.haric_turler))
+        ent = ttk.Entry(win, textvariable=var, width=60)
+        ent.pack(padx=10, pady=(0, 6))
+        mevcut = sorted({(r[0] or "").strip() for r in self.conn.execute("SELECT DISTINCT police_turu FROM policeler")} - {""})
+        if mevcut:
+            ttk.Label(win, wraplength=420, justify="left", padding=(10, 0), foreground="#666", font=("", 8),
+                      text="Veritabanınızdaki poliçe türleri: " + ", ".join(mevcut)).pack(anchor="w")
+
+        def kaydet():
+            yeni = [x.strip() for x in var.get().replace(";", ",").split(",") if x.strip()]
+            self.haric_turler = yeni
+            self.ayarlar["haric_turler"] = yeni
+            self._ayar_yaz()
+            win.destroy()
+            self._refresh_yaklasan()
+            self._sync_baslat()
+
+        f = ttk.Frame(win, padding=10)
+        f.pack(fill=tk.X)
+        ttk.Button(f, text="Kaydet", command=kaydet).pack(side=tk.RIGHT)
+        ttk.Button(f, text="Vazgeç", command=win.destroy).pack(side=tk.RIGHT, padx=6)
+        ent.focus_set()
+        self._haric_pencere = win
 
     def _toast(self, baslik, mesaj):
         """Windows masaustu bildirimi (winotify kuruluysa). Basarisiz olursa False doner."""
@@ -1080,10 +1169,14 @@ class App(tk.Tk):
 
     def _snapshot_hazirla(self):
         parcalar, ozet = bulut_senkron.build_sigortali(self.conn)
-        snap = bulut_senkron.build_snapshot(self.conn, datetime.date.today(), self.esik_gun, sigortali_ozeti=ozet)
+        snap = bulut_senkron.build_snapshot(
+            self.conn, datetime.date.today(), self.esik_gun, sigortali_ozeti=ozet,
+            haric_turler=self.haric_turler, isaretler=isaretler.durumlar(self.conn))
         return snap, parcalar
 
-    def _sync_baslat(self, manuel=False):
+    def _sync_baslat(self, manuel=False, sadece_cek=False):
+        """Senkron: (1) telefonun yazdığı 'yenilendi' işaretlerini çek ve birleştir, (2) işaretleri,
+        sigortalı listesini ve özet verileri gönder. sadece_cek=True: yalnızca yeni işaret varsa gönderir."""
         client = bulut_senkron.client_from_ayar(self.ayarlar)
         if client is None:
             if manuel:
@@ -1091,26 +1184,70 @@ class App(tk.Tk):
                                                "Adımlar KURULUM_FIREBASE.txt dosyasında anlatılıyor.")
             return
         if self._sync_calisiyor:
-            self._sync_bekliyor = True
+            if not sadece_cek:
+                self._sync_bekliyor = True
             return
-        snap, parcalar = self._snapshot_hazirla()  # sqlite: ana is parcaciginda
         self._sync_calisiyor = True
+        self._sync_client = client
+        if not sadece_cek:
+            self.cloud_var.set("☁ Telefona gönderiliyor…")
+
+        def cek_parcacigi():
+            try:
+                uzak = client.get_isaretler()
+                self._sync_kuyruk.put(("isaret", manuel, (uzak, sadece_cek)))
+            except Exception as e:  # noqa: BLE001
+                self._sync_kuyruk.put(("hata_sessiz" if sadece_cek else "hata", manuel, str(e)))
+
+        threading.Thread(target=cek_parcacigi, daemon=True).start()
+
+    def _sync_gonder_adimi(self, uzak, sadece_cek, manuel):
+        """Ana iş parçacığında: işaretleri birleştir, anlık görüntüyü hazırla, ağ işini başlat."""
+        client = self._sync_client
+        yerel = isaretler.hepsi(self.conn)
+        yerele, uzaga = isaretler.birlestir(yerel, uzak)
+        if yerele:
+            isaretler.yerele_uygula(self.conn, yerele)
+            self._refresh_yaklasan()
+        if sadece_cek and not yerele and not uzaga:
+            self._sync_calisiyor = False          # değişen bir şey yok: sessizce bitir
+            return
+        snap, parcalar = self._snapshot_hazirla()
         self.cloud_var.set("☁ Telefona gönderiliyor…")
 
-        def is_parcacigi():
+        def gonder_parcacigi():
             try:
+                client.put_isaretler(uzaga)
                 client.put_hepsi(snap, parcalar)
                 self._sync_kuyruk.put(("ok", manuel, client.refresh_token))
             except Exception as e:  # noqa: BLE001 - kullaniciya mesaj olarak gosterilir
                 self._sync_kuyruk.put(("hata", manuel, str(e)))
 
-        threading.Thread(target=is_parcacigi, daemon=True).start()
+        threading.Thread(target=gonder_parcacigi, daemon=True).start()
+
+    def _isaret_dongusu(self):
+        """Telefondan atılan 'yenilendi' tiklerini PC'ye almak için aralıklı yoklama (küçük bir belge okur)."""
+        try:
+            self._sync_baslat(sadece_cek=True)
+        finally:
+            self.after(90 * 1000, self._isaret_dongusu)
 
     def _sync_poll(self):
         try:
             while True:
                 durum, manuel, veri = self._sync_kuyruk.get_nowait()
+                if durum == "isaret":
+                    try:
+                        self._sync_gonder_adimi(veri[0], veri[1], manuel)
+                    except Exception as e:  # noqa: BLE001 - dongu kopmasin
+                        self._sync_calisiyor = False
+                        self.cloud_var.set("☁ Senkron hatası: " + str(e)[:90])
+                        if manuel:
+                            messagebox.showerror(APP_TITLE, "Telefona gönderilemedi:\n" + str(e))
+                    continue
                 self._sync_calisiyor = False
+                if durum == "hata_sessiz":
+                    continue                      # arka plan yoklaması: kullanıcıyı rahatsız etme
                 if durum == "ok":
                     fb = self.ayarlar.get("firebase") or {}
                     if veri and fb.get("refresh_token") != veri:

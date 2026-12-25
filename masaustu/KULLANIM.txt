@@ -76,11 +76,27 @@ Internet yoksa masaüstü uygulama yine çalışır; senkron bir sonraki fırsat
     pip install pyinstaller
     pyinstaller --onefile --noconsole --name TaliKomisyonTakip komisyon_takip.py
 
-dist\TaliKomisyonTakip.exe oluşur (hatirlatma.py, bulut_senkron.py ve sigortali.py otomatik dahil edilir).
+dist\TaliKomisyonTakip.exe oluşur (hatirlatma.py, bulut_senkron.py, sigortali.py ve isaretler.py otomatik dahil edilir).
 Veritabanı (komisyon.db) ve ayarlar (ayarlar.json) exe'nin bulunduğu klasörde oluşur; exe'yi
 hep aynı klasörde tutun, taşırsanız bu iki dosyayı da taşıyın.
 Windows bildirimi çalışmazsa:  pyinstaller --onefile --noconsole --hidden-import winotify ...
 
+
+YENİLENDİ İŞARETİ VE TEK SEFERLİK POLİÇELER
+-------------------------------------------
+* "Yaklaşan Bitişler" sekmesinde her satırın solunda bir kutu (☐) vardır. Kutuya tıklayınca poliçe
+  "Yenilendi" olur (☑); tekrar tıklarsanız geri alınır. Birden fazla satırı seçip
+  "✔ Seçiliyi Yenilendi / Yenilenmedi yap" düğmesini (ya da Boşluk tuşunu) da kullanabilirsiniz.
+* Program bazı poliçeleri kendisi "yenilendi" sayar (aynı plakada yeni poliçe başlamışsa). Yanlışsa
+  kutuya tıklayarak "yenilenmedi" yapabilirsiniz; elle verdiğiniz karar otomatik tespitin üstündedir
+  ve durum sütununda "(elle)" yazar.
+* Aynı tikler telefonda da atılabilir. İkisi birbirine otomatik yansır (PC ~90 saniyede bir kontrol eder;
+  telefonda anında görünür). İkisi aynı anda değiştirilirse en son yapılan geçerli olur.
+  İşaretler komisyon.db içinde saklanır, Excel silip yeniden yükleseniz de kaybolmaz.
+* "⚙ Yenilenmeyen Türler…" düğmesi: Seyahat gibi tek seferlik poliçe türlerini yazın (virgülle).
+  Bu türler Yaklaşan Bitişler'de, açılış uyarısında, Windows bildiriminde ve telefon rozetinde çıkmaz;
+  Sigortalılar listesinde ve komisyon hesaplarında yine yer alır. Varsayılan: SEYAHAT.
+  Yazdığınız ifade türün içinde geçiyorsa eşleşir ("SEYAHAT" → "YURTDIŞI SEYAHAT SAĞLIK").
 
 SİGORTALILAR SEKMESİ (👥)
 -------------------------
@@ -100,5 +116,5 @@ Tüm kayıtlar komisyon.db dosyasındadır; arada bir kopyalayın. (Telefon senk
 SORUN GİDERME
 -------------
 - "Poliçe No ve Net Prim başlıkları bulunamadı": Excel beklenen Sofis formatında değil.
-- "ModuleNotFoundError: hatirlatma / bulut_senkron / sigortali": .py dosyaları aynı klasörde olmalı.
+- "ModuleNotFoundError: hatirlatma / bulut_senkron / sigortali / isaretler": .py dosyaları aynı klasörde olmalı.
 - Telefon senkron hataları ve çözümleri: KURULUM_FIREBASE.txt'nin sonundaki liste.
